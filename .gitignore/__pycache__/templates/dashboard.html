@@ -1,0 +1,34 @@
+{% extends "base.html" %}{% block body %}
+<div class="toolbar">
+  <div style="flex:1">
+    <h2>Manager audit dashboard</h2>
+    <p class="sub" style="margin:0">{{ month }}: {{ d.days }} student-days of meals, {{ d.spend|inr2 }} spent on purchases, {{ d.total_billed|inr }} billed.</p>
+  </div>
+  <a class="btn" href="{{ url_for('daily') }}">+ Daily entry</a>
+  <a class="btn sec" href="{{ url_for('month_end_report', month=month) }}">Month-end report</a>
+</div>
+
+<div class="stats" style="margin-top:16px">
+  <div class="stat"><b>{{ d.advance_collected|inr }}</b><span>Advance collected</span></div>
+  <div class="stat"><b>{{ d.advance_left|inr }}</b><span>Advance left (credit)</span></div>
+  <div class="stat"><b>{{ d.balance_due|inr }}</b><span>Student balance due</span></div>
+  <div class="stat"><b>{{ d.unpaid_vendor|inr2 }}</b><span>Unpaid vendor bills</span></div>
+  <div class="stat rate"><b>{{ d.rate|inr2 }}</b><span>Charged / day (actual {{ d.actual|inr2 }})</span></div>
+  <div class="stat"><b>{{ d.defaulters }} / {{ d.total_students }}</b><span>Defaulters (with dues)</span></div>
+</div>
+
+<h3>Automated audit alerts</h3>
+{% if d.alerts %}<ul class="alerts">{% for k,t in d.alerts %}<li><b>{{ k }}:</b>{{ t }}</li>{% endfor %}</ul>
+{% else %}<p class="empty">No alerts for {{ month }}.</p>{% endif %}
+
+<h3>Month-end stock position</h3>
+{% include "_stock_table.html" with context %}
+
+<h3>Expense &amp; attendance charts</h3>
+<div class="grid2">
+  <img src="{{ url_for('chart', name='monthly', month=month) }}" alt="Monthly mess expense comparison">
+  <img src="{{ url_for('chart', name='category', month=month) }}" alt="Spend by category">
+  <img src="{{ url_for('chart', name='spend', month=month) }}" alt="Top items by spend">
+  <img src="{{ url_for('chart', name='meals', month=month) }}" alt="Meals per day">
+</div>
+{% endblock %}

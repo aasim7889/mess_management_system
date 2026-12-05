@@ -1,0 +1,46 @@
+{% extends "base.html" %}{% block body %}
+<h2>Daily attendance</h2>
+<p class="sub">Tick every student who was present (and ate in the mess) on this day.</p>
+<form class="inline" method="get"><label>Date<input type="date" name="date" value="{{ day }}"></label><button>Open day</button></form>
+{% if rows %}
+<form method="post"><input type="hidden" name="date" value="{{ day }}">
+<div class="toolbar">
+  <input type="search" id="attSearch" placeholder="Search name or roll no..." oninput="filterAtt()">
+  <select id="attBatch" onchange="filterAtt()">
+    <option value="">All batches</option>
+    {% for b in batches %}<option value="{{ b }}">{{ b }}</option>{% endfor %}
+  </select>
+  <button type="button" class="sec" onclick="setAllAtt(true)">Mark visible present</button>
+  <button type="button" class="sec" onclick="setAllAtt(false)">Clear visible</button>
+  <span id="attCount" style="font-weight:600;color:var(--brand)"></span>
+  <button type="submit" style="margin-left:auto">Save attendance for {{ day }}</button>
+</div>
+<div class="wrap"><table id="attTable"><tr><th>ID</th><th>Student</th><th>Batch</th><th>Department</th><th>Present</th></tr>
+{% for r in rows %}<tr data-text="{{ (r.roll_no ~ ' ' ~ r.name)|lower }}" data-batch="{{ r.batch or '' }}"><td>{{ r.roll_no }}</td><td>{{ r.name }}</td><td>{{ r.batch or '' }}</td><td>{{ r.dept or '' }}</td>
+<td><input type="checkbox" class="att-cb" name="p_{{ r.id }}" aria-label="{{ r.name }} present" {{ 'checked' if r.present }} onchange="updateAttCount()"></td></tr>{% endfor %}
+</table></div><p><button>Save attendance for {{ day }}</button></p></form>
+<script>
+function updateAttCount(){
+  const cbs = document.querySelectorAll('.att-cb');
+  const checked = Array.from(cbs).filter(c => c.checked).length;
+  document.getElementById('attCount').textContent = checked + ' / ' + cbs.length + ' present';
+}
+function filterAtt(){
+  const q = document.getElementById('attSearch').value.toLowerCase();
+  const b = document.getElementById('attBatch').value;
+  document.querySelectorAll('#attTable tr[data-text]').forEach(tr => {
+    const okQ = !q || tr.dataset.text.includes(q);
+    const okB = !b || tr.dataset.batch === b;
+    tr.style.display = (okQ && okB) ? '' : 'none';
+  });
+}
+function setAllAtt(val){
+  document.querySelectorAll('#attTable tr[data-text]').forEach(tr => {
+    if (tr.style.display !== 'none') tr.querySelector('.att-cb').checked = val;
+  });
+  updateAttCount();
+}
+updateAttCount();
+</script>
+{% else %}<p class="empty">No active students yet. Run the importer or add students on the Dues ledger page.</p>{% endif %}
+{% endblock %}

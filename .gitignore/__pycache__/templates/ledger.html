@@ -1,0 +1,50 @@
+{% extends "base.html" %}{% block body %}
+<div class="toolbar">
+  <div style="flex:1">
+    <h2>Student payments and dues, {{ month }}</h2>
+    <p class="sub" style="margin:0">Bill = billable days &times; daily rate. Balance due = bill &minus; (advance + paid).</p>
+  </div>
+  <a class="btn sec" href="{{ url_for('export_bills_csv', month=month) }}">Download CSV</a>
+</div>
+
+<form class="inline" method="get">
+  <input type="hidden" name="month" value="{{ month }}">
+  <label>Search<input type="search" name="q" value="{{ q }}" placeholder="Roll no or name"></label>
+  <label>Status<select name="filter">
+    <option value="all" {{ 'selected' if flt=='all' }}>All students</option>
+    <option value="due" {{ 'selected' if flt=='due' }}>Defaulters (with dues)</option>
+    <option value="paid" {{ 'selected' if flt=='paid' }}>Paid / settled</option>
+  </select></label>
+  <button>Filter</button>
+</form>
+
+{% if rows %}<div class="wrap"><table>
+<tr><th>ID</th><th>Student</th><th>Batch</th><th class="n">Days</th><th class="n">Bill</th><th class="n">Advance + paid</th><th class="n">Balance due</th><th class="n">Credit left</th><th>Status</th></tr>
+{% for r in rows %}<tr><td><a href="{{ url_for('student', roll_no=r.roll_no, month=month) }}">{{ r.roll_no }}</a></td><td>{{ r.name }}</td><td>{{ r.batch or '' }}</td>
+<td class="n">{{ '%g'|format(r.days) }}</td><td class="n">{{ r.bill|inr }}</td><td class="n">{{ r.paid|inr }}</td><td class="n">{{ r.due|inr }}</td><td class="n">{{ r.advance_left|inr }}</td>
+<td><span class="tag {{ r.status }}">{{ r.status }}</span>{% if r.overdue %} <span class="tag t-bad">Overdue</span>{% endif %}</td></tr>{% endfor %}
+</table></div>{% else %}<p class="empty">No matching bills for {{ month }}.</p>{% endif %}
+
+<h3>Record a payment</h3>
+<form class="inline" method="post" action="{{ url_for('add_payment') }}">
+  <label>Student<select name="roll_no" required>
+    {% for s in all_students %}<option value="{{ s.roll_no }}">{{ s.roll_no }} - {{ s.name }}</option>{% endfor %}
+  </select></label>
+  <label>Date<input type="date" name="date" value="{{ today }}" required></label>
+  <label>For month<input name="for_month" value="{{ month }}" size="7"></label>
+  <label>Amount (&#8377;)<input type="number" step="0.01" min="0" name="amount" required></label>
+  <label>Mode<select name="mode"><option>UPI</option><option>Cash</option><option>Bank</option></select></label>
+  <label>UTR / Ref<input name="reference" size="12"></label>
+  <input type="hidden" name="kind" value="advance">
+  <button>Save payment</button>
+</form>
+
+<h3>Add a student</h3>
+<form class="inline" method="post" action="{{ url_for('add_student') }}">
+  <label>Student ID<input name="roll_no" placeholder="STU-095" required></label>
+  <label>Name<input name="name" required></label>
+  <label>Batch<input name="batch" size="6"></label>
+  <label>Department<input name="dept"></label>
+  <button>Add student</button>
+</form>
+{% endblock %}

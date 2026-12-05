@@ -1,0 +1,83 @@
+{% extends "base.html" %}{% block body %}
+<div class="toolbar">
+  <div style="flex:1">
+    <h2>Month-end audit &amp; billing report &mdash; {{ month }}</h2>
+    <p class="sub" style="margin:0">Boys Hostel North Campus &bull; Complete monthly closing statement (PPT Audit View).</p>
+  </div>
+  <a class="btn sec no-print" href="{{ url_for('export_bills_csv', month=month) }}">Download Bills CSV</a>
+  <a class="btn sec no-print" href="{{ url_for('export_purchases_csv', month=month) }}">Download Purchases CSV</a>
+  <button class="no-print" onclick="window.print()">Print / Save PDF</button>
+</div>
+
+<div class="grid2 no-print" style="margin-top:12px">
+  <form class="inline" method="post" action="{{ url_for('set_month_rate') }}">
+    <input type="hidden" name="month" value="{{ month }}">
+    <label>Daily rate for {{ month }} (&#8377;/day)<input type="number" step="0.01" min="0" name="rate" value="{{ '%.2f'|format(d.rate) }}" required></label>
+    <button>Update rate</button>
+  </form>
+  <form class="inline" method="post" action="{{ url_for('recalc_month_billing') }}">
+    <input type="hidden" name="month" value="{{ month }}">
+    <label>Billable days rule<select name="mode">
+      <option value="exact">Exact days present</option>
+      <option value="round5">Round up to multiple of 5</option>
+    </select></label>
+    <button onclick="return confirm('Recalculate billable days for {{ month }} from daily attendance?')">Close / recalculate month bills</button>
+  </form>
+</div>
+
+<div class="stats" style="margin-top:14px">
+  <div class="stat"><b>{{ d.total_billed|inr }}</b><span>Total student billed</span></div>
+  <div class="stat"><b>{{ d.advance_collected|inr }}</b><span>Advances + payments</span></div>
+  <div class="stat"><b>{{ d.advance_left|inr }}</b><span>Advance left (credit)</span></div>
+  <div class="stat"><b>{{ d.balance_due|inr }}</b><span>Student balance due</span></div>
+  <div class="stat"><b>{{ d.spend|inr2 }}</b><span>Total purchases</span></div>
+  <div class="stat"><b>{{ d.unpaid_vendor|inr2 }}</b><span>Unpaid vendor bills</span></div>
+  <div class="stat rate"><b>{{ d.rate|inr2 }}</b><span>Rate/day (actual {{ d.actual|inr2 }})</span></div>
+  <div class="stat"><b>{{ d.defaulters }} / {{ d.total_students }}</b><span>Defaulters</span></div>
+</div>
+
+<h3>Audit flags &amp; alerts</h3>
+{% if d.alerts %}<ul class="alerts">{% for k,t in d.alerts %}<li><b>{{ k }}:</b>{{ t }}</li>{% endfor %}</ul>
+{% else %}<p class="empty">No audit alerts for {{ month }}.</p>{% endif %}
+
+<div class="grid2">
+  <div>
+    <h3>Category spend breakdown</h3>
+    {% if d.categories %}<div class="wrap"><table>
+      <tr><th>Category</th><th class="n">Lines</th><th class="n">Amount</th></tr>
+      {% for c in d.categories %}<tr><td>{{ c.category }}</td><td class="n">{{ c.lines }}</td><td class="n">{{ c.total|inr2 }}</td></tr>{% endfor %}
+    </table></div>{% else %}<p class="empty">No purchases recorded for {{ month }}.</p>{% endif %}
+  </div>
+  <div>
+    <h3>Vendor settlement status</h3>
+    {% if vendors %}<div class="wrap"><table>
+      <tr><th>Vendor</th><th class="n">Billed</th><th class="n">Paid</th><th class="n">Unpaid</th></tr>
+      {% for v in vendors %}<tr><td>{{ v.name }}</td><td class="n">{{ v.billed|inr2 }}</td><td class="n">{{ v.paid|inr }}</td>
+      <td class="n">{% if v.unpaid > 0.5 %}<span class="tag t-bad">{{ v.unpaid|inr2 }}</span>{% else %}<span class="tag t-ok">Paid</span>{% endif %}</td></tr>{% endfor %}
+    </table></div>{% else %}<p class="empty">No vendor activity.</p>{% endif %}
+  </div>
+</div>
+
+<h3>Month-end stock position</h3>
+{% include "_stock_table.html" with context %}
+
+<h3>Expense &amp; daily meal charts</h3>
+<div class="grid2">
+  <img src="{{ url_for('chart', name='monthly', month=month) }}" alt="Monthly expense comparison">
+  <img src="{{ url_for('chart', name='meals', month=month) }}" alt="Students present per day">
+</div>
+
+<h3>Student billing &amp; defaulter statement ({{ rows|length }} students)</h3>
+{% if rows %}<div class="wrap"><table>
+  <tr><th>Roll No</th><th>Student Name</th><th>Batch</th><th class="n">Present</th><th class="n">Billable</th><th class="n">Monthly Bill</th><th class="n">Advance + Paid</th><th class="n">Remaining Due</th><th>Status</th></tr>
+  {% for r in rows %}
+  <tr>
+    <td><a href="{{ url_for('student', roll_no=r.roll_no, month=month) }}">{{ r.roll_no }}</a></td>
+    <td>{{ r.name }}</td><td>{{ r.batch or '' }}</td>
+    <td class="n">{{ r.days_present }}</td><td class="n">{{ '%g'|format(r.days) }}</td>
+    <td class="n">{{ r.bill|inr }}</td><td class="n">{{ r.paid|inr }}</td><td class="n">{{ r.due|inr }}</td>
+    <td><span class="tag {{ r.status }}">{{ r.status }}</span>{% if r.overdue %} <span class="tag t-bad">Overdue</span>{% endif %}</td>
+  </tr>
+  {% endfor %}
+</table></div>{% else %}<p class="empty">No student billing records for {{ month }}.</p>{% endif %}
+{% endblock %}

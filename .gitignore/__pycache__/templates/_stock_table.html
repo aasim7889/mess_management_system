@@ -1,0 +1,8 @@
+{% set rows = d.stock if d is defined else rows %}
+{% if rows %}<div class="wrap"><table>
+<tr><th>Item</th><th class="n">Opening</th><th class="n">Bought</th><th class="n">Used</th><th class="n">Left</th><th>Status</th></tr>
+{% for r in rows %}<tr><td>{{ r.name }}</td>
+<td class="n">{{ '%g'|format(r.opening) }} {{ r.unit }}</td><td class="n">{{ '%g'|format(r.bought) }} {{ r.unit }}</td>
+<td class="n">{{ '%g'|format(r.used) }} {{ r.unit }}</td><td class="n">{{ '%g'|format(r.left) }} {{ r.unit }}</td>
+<td>{% if r.low %}<span class="tag t-bad">Below min ({{ '%g'|format(r.min_stock) }})</span>{% else %}<span class="tag t-ok">OK</span>{% endif %}</td></tr>{% endfor %}
+</table></div>{% else %}<p class="empty">No stock items tracked yet. Configure tracked items on the Stock page.</p>{% endif %}

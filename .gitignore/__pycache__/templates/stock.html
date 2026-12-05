@@ -1,0 +1,33 @@
+{% extends "base.html" %}{% block body %}
+<h2>Stock tracking</h2>
+<p class="sub">Closing stock = opening stock + purchased &minus; used.</p>
+{% include "_stock_table.html" %}
+<h3>Record kitchen usage</h3>
+{% if rows %}
+<form class="inline" method="post">
+  <label>Date<input type="date" name="date" value="{{ today }}" required></label>
+  <label>Item<select name="item">{% for r in rows %}<option>{{ r.name }}</option>{% endfor %}</select></label>
+  <label>Quantity used<input type="number" step="0.01" min="0" name="qty" required></label>
+  <button>Save usage</button>
+</form>
+{% else %}<p class="empty">Mark at least one item as tracked below to log usage.</p>{% endif %}
+
+<h3>Configure tracked stock items &amp; minimum thresholds</h3>
+<div class="wrap"><table>
+  <tr><th>Item</th><th>Unit</th><th>Tracked</th><th>Opening Stock</th><th>Min Stock</th><th></th></tr>
+  {% for it in all_items %}
+  <tr>
+    <form method="post" action="{{ url_for('stock_config') }}">
+      <input type="hidden" name="item_id" value="{{ it.id }}">
+      <input type="hidden" name="month" value="{{ month }}">
+      <td>{{ it.name }}</td>
+      <td>{{ it.unit }}</td>
+      <td><input type="checkbox" name="is_stock" value="1" {{ 'checked' if it.is_stock }}></td>
+      <td><input type="number" step="0.01" name="opening_stock" value="{{ it.opening_stock }}" style="width:90px"></td>
+      <td><input type="number" step="0.01" name="min_stock" value="{{ it.min_stock }}" style="width:90px"></td>
+      <td><button class="sec" style="padding:4px 10px">Update</button></td>
+    </form>
+  </tr>
+  {% endfor %}
+</table></div>
+{% endblock %}

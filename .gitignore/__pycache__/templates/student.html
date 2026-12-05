@@ -1,0 +1,44 @@
+{% extends "base.html" %}{% block body %}
+<div class="toolbar">
+  <div style="flex:1">
+    <h2>{{ s.name }} ({{ s.roll_no }})</h2>
+    <p class="sub" style="margin:0">Student Portal &bull; {{ s.batch or '' }} {{ s.dept or '' }} &bull; Statement for {{ month }}.</p>
+  </div>
+  <a class="btn sec" href="{{ url_for('student_portal', month=month) }}">Switch Student</a>
+  <a class="btn sec" href="{{ url_for('ledger', month=month) }}">Dues Ledger</a>
+</div>
+
+<div class="stats" style="margin-top:16px">
+  <div class="stat"><b>{{ s.paid|inr }}</b><span>Advance + paid</span></div>
+  <div class="stat"><b>{{ s.bill|inr }}</b><span>{{ '%g'|format(s.days) }} billable days at {{ rate|inr2 }}/day</span></div>
+  <div class="stat"><b>{{ s.advance_left|inr if s.due==0 else s.due|inr }}</b><span>{{ 'Remaining from deposit' if s.due==0 else 'Remaining due' }}</span></div>
+  <div class="stat"><b><span class="tag {{ s.status }}">{{ s.status }}</span></b><span>Status{% if s.overdue %} (Overdue){% endif %}</span></div>
+</div>
+<div class="bar" role="img" aria-label="{{ used_pct }}% of deposit used"><i id="depositBar" data-width="{{ used_pct }}"></i></div>
+<p class="sub">{{ used_pct }}% of the money received has been used by the bill.</p>
+<script>
+const bar = document.getElementById("depositBar");
+if (bar) bar.style.width = bar.dataset.width + "%";
+</script>
+
+<h3>Daily attendance in {{ month }} ({{ s.days_present }} days present)</h3>
+{% if att_days %}
+<div class="daygrid">
+  {% for a in att_days %}<span class="daypill {{ 'p' if a.present else 'a' }}">{{ '%02d'|format(a.day) }}: {{ 'P' if a.present else 'A' }}</span>{% endfor %}
+</div>
+{% else %}<p class="empty">No daily attendance marks for {{ month }}.</p>{% endif %}
+
+<h3>Payment history</h3>
+{% if pays %}<table><tr><th>Date</th><th>Mode</th><th>Reference</th><th class="n">Amount</th></tr>
+{% for p in pays %}<tr><td>{{ p.date }}</td><td>{{ p.mode or '' }}</td><td>{{ p.reference or '' }}</td><td class="n">{{ p.amount|inr }}</td></tr>{% endfor %}</table>
+{% else %}<p class="empty">No payments recorded.</p>{% endif %}
+
+{% if grid %}
+<h3>Weekly Mess Menu</h3>
+<div class="wrap"><table>
+  <tr><th>Day</th>{% for m in meals %}<th>{{ m|capitalize }}</th>{% endfor %}</tr>
+  {% for d in days %}<tr><td><b>{{ d }}</b></td>{% for m in meals %}<td>{{ grid.get((d,m), '-') }}</td>{% endfor %}</tr>{% endfor %}
+</table></div>
+<p class="sub" style="margin-top:8px">*Tomato dishes are subject to market availability and price. If tomatoes are unavailable or uneconomical, Thursday lunch will be Rajma and Sunday lunch will be Chhola + Nutri.</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,172 @@
+{% extends "base.html" %}{% block body %}
+<div class="toolbar">
+  <div style="flex:1">
+    <h2>Daily mess entry &mdash; {{ day }} ({{ summary.weekday }})</h2>
+    <p class="sub" style="margin:0">Log today's attendance, vendor purchases, kitchen stock usage, and payments in one place.</p>
+  </div>
+  <a class="btn sec" href="{{ url_for('daily', date=prev_day) }}">&larr; {{ prev_day }}</a>
+  <form method="get" style="display:flex;gap:6px;align-items:center">
+    <input type="date" name="date" value="{{ day }}">
+    <button type="submit">Go</button>
+  </form>
+  <a class="btn sec" href="{{ url_for('daily', date=next_day) }}">{{ next_day }} &rarr;</a>
+</div>
+
+<div class="stats" style="margin-top:16px">
+  <div class="stat"><b>{{ summary.present_count }} / {{ summary.active_count }}</b><span>Present on {{ day }}</span></div>
+  <div class="stat"><b>{{ summary.spend_today|inr2 }}</b><span>Purchases on {{ day }} ({{ summary.purchases|length }} lines)</span></div>
+  <div class="stat"><b>{{ summary.vpaid_today|inr }}</b><span>Vendor paid on {{ day }}</span></div>
+  <div class="stat"><b>{{ summary.spaid_today|inr }}</b><span>Student payments on {{ day }}</span></div>
+</div>
+
+{% if summary.menu_today %}
+<div class="card" style="margin-top:12px">
+  <b>{{ summary.weekday }} Menu:</b>
+  Breakfast: {{ summary.menu_today.get('breakfast', '-') }} &bull;
+  Lunch: {{ summary.menu_today.get('lunch', '-') }} &bull;
+  Dinner: {{ summary.menu_today.get('dinner', '-') }}
+  (<a href="{{ url_for('menu') }}">Edit menu</a>)
+</div>
+{% endif %}
+
+<h3>1. Record daily purchase</h3>
+<form class="inline" method="post" action="{{ url_for('purchases') }}">
+  <input type="hidden" name="next" value="daily">
+  <label>Date<input type="date" name="date" value="{{ day }}" required></label>
+  <label>Vendor<input name="vendor" list="vl" placeholder="e.g. Farhan" required></label>
+  <datalist id="vl">{% for v in vendors %}<option value="{{ v.name }}">{% endfor %}</datalist>
+  <label>Item<input name="item" id="dailyItem" list="il" placeholder="e.g. Tomato" required></label>
+  <datalist id="il">{% for it in all_items %}<option value="{{ it.name }}" data-unit="{{ it.unit }}" data-cat="{{ it.category or '' }}">{% endfor %}</datalist>
+  <label>Category<input name="category" id="dailyCat" list="cl" placeholder="Vegetables" size="12"></label>
+  <datalist id="cl"><option value="Groceries"><option value="Vegetables"><option value="Milk"><option value="Roti"><option value="Chicken"><option value="Gas"></datalist>
+  <label>Unit<input name="unit" id="dailyUnit" value="kg" size="5"></label>
+  <label>Qty<input type="number" step="0.01" min="0" name="qty" required style="width:85px"></label>
+  <label>Rate (&#8377;)<input type="number" step="0.01" min="0" name="rate" required style="width:90px"></label>
+  <label>Invoice #<input name="invoice_no" size="10"></label>
+  <button>Save purchase</button>
+</form>
+
+<h3>2. Record daily kitchen stock usage</h3>
+{% if stock_items %}
+<form class="inline" method="post" action="{{ url_for('stock') }}">
+  <input type="hidden" name="next" value="daily">
+  <label>Date<input type="date" name="date" value="{{ day }}" required></label>
+  <label>Stock item<select name="item">{% for it in stock_items %}<option value="{{ it.name }}">{{ it.name }} ({{ it.unit }})</option>{% endfor %}</select></label>
+  <label>Quantity used<input type="number" step="0.01" min="0" name="qty" required style="width:110px"></label>
+  <button>Save usage</button>
+</form>
+{% else %}
+<p class="empty">No stock items configured yet. Mark items as tracked on the <a href="{{ url_for('stock') }}">Stock</a> page.</p>
+{% endif %}
+
+<div class="grid2">
+  <div>
+    <h3>3. Student advance / payment</h3>
+    <form class="inline" method="post" action="{{ url_for('add_payment') }}">
+      <input type="hidden" name="next" value="daily">
+      <input type="hidden" name="kind" value="advance">
+      <label>Student<select name="roll_no" required>
+        {% for s in students_select %}<option value="{{ s.roll_no }}">{{ s.roll_no }} - {{ s.name }}{% if s.due > 0 %} (Due &#8377;{{ s.due|int }}){% endif %}</option>{% endfor %}
+      </select></label>
+      <label>Date<input type="date" name="date" value="{{ day }}" required></label>
+      <label>Month<input name="for_month" value="{{ day[:7] }}" size="7"></label>
+      <label>Amount (&#8377;)<input type="number" step="0.01" min="0" name="amount" required style="width:95px"></label>
+      <label>Mode<select name="mode"><option>UPI</option><option>Cash</option><option>Bank</option></select></label>
+      <label>UTR / Ref<input name="reference" size="12"></label>
+      <button>Save payment</button>
+    </form>
+  </div>
+  <div>
+    <h3>4. Vendor payment</h3>
+    <form class="inline" method="post" action="{{ url_for('vendor_payment') }}">
+      <input type="hidden" name="next" value="daily">
+      <label>Vendor<select name="vendor_id">
+        {% for v in vendors %}<option value="{{ v.id }}">{{ v.name }} (Unpaid &#8377;{{ '%.0f'|format(v.unpaid) }})</option>{% endfor %}
+      </select></label>
+      <label>Date<input type="date" name="date" value="{{ day }}" required></label>
+      <label>Amount (&#8377;)<input type="number" step="0.01" min="0" name="amount" required style="width:95px"></label>
+      <label>Mode<select name="mode"><option>UPI</option><option>Cash</option><option>Bank</option></select></label>
+      <label>UTR / Ref<input name="reference" size="12"></label>
+      <button>Pay vendor</button>
+    </form>
+  </div>
+</div>
+
+{% if summary.purchases or summary.usage or summary.student_payments or summary.vendor_payments %}
+<h3>Logged today ({{ day }})</h3>
+<div class="grid2">
+  {% if summary.purchases %}
+  <div class="wrap"><table>
+    <tr><th colspan="4">Purchases ({{ summary.spend_today|inr2 }})</th></tr>
+    {% for p in summary.purchases %}<tr><td>{{ p.vendor }}</td><td>{{ p.item }}</td><td class="n">{{ p.qty }} {{ p.unit }}</td><td class="n">{{ p.amount|inr2 }}</td></tr>{% endfor %}
+  </table></div>
+  {% endif %}
+  {% if summary.usage %}
+  <div class="wrap"><table>
+    <tr><th colspan="2">Kitchen usage</th></tr>
+    {% for u in summary.usage %}<tr><td>{{ u.item }}</td><td class="n">{{ u.qty }} {{ u.unit }}</td></tr>{% endfor %}
+  </table></div>
+  {% endif %}
+</div>
+{% endif %}
+
+<h3>5. Daily attendance ({{ day }})</h3>
+<form method="post" action="{{ url_for('attendance') }}">
+  <input type="hidden" name="date" value="{{ day }}">
+  <input type="hidden" name="next" value="daily">
+  <div class="toolbar">
+    <input type="search" id="attSearch" placeholder="Search name or roll no..." oninput="filterAtt()">
+    <select id="attBatch" onchange="filterAtt()">
+      <option value="">All batches</option>
+      {% for b in batches %}<option value="{{ b }}">{{ b }}</option>{% endfor %}
+    </select>
+    <button type="button" class="sec" onclick="setAllAtt(true)">Mark visible present</button>
+    <button type="button" class="sec" onclick="setAllAtt(false)">Clear visible</button>
+    <span id="attCount" style="font-weight:600;color:var(--brand)"></span>
+    <button type="submit" style="margin-left:auto">Save attendance for {{ day }}</button>
+  </div>
+  <div class="wrap">
+    <table id="attTable">
+      <tr><th>ID</th><th>Student</th><th>Batch</th><th>Department</th><th>Present</th></tr>
+      {% for r in att_rows %}
+      <tr data-text="{{ (r.roll_no ~ ' ' ~ r.name)|lower }}" data-batch="{{ r.batch or '' }}">
+        <td>{{ r.roll_no }}</td><td>{{ r.name }}</td><td>{{ r.batch or '' }}</td><td>{{ r.dept or '' }}</td>
+        <td><input type="checkbox" class="att-cb" name="p_{{ r.id }}" {{ 'checked' if r.present }} onchange="updateAttCount()"></td>
+      </tr>
+      {% endfor %}
+    </table>
+  </div>
+  <p><button type="submit">Save attendance for {{ day }}</button></p>
+</form>
+
+<script>
+function updateAttCount(){
+  const cbs = document.querySelectorAll('.att-cb');
+  const checked = Array.from(cbs).filter(c => c.checked).length;
+  document.getElementById('attCount').textContent = checked + ' / ' + cbs.length + ' present';
+}
+function filterAtt(){
+  const q = document.getElementById('attSearch').value.toLowerCase();
+  const b = document.getElementById('attBatch').value;
+  document.querySelectorAll('#attTable tr[data-text]').forEach(tr => {
+    const okQ = !q || tr.dataset.text.includes(q);
+    const okB = !b || tr.dataset.batch === b;
+    tr.style.display = (okQ && okB) ? '' : 'none';
+  });
+}
+function setAllAtt(val){
+  document.querySelectorAll('#attTable tr[data-text]').forEach(tr => {
+    if (tr.style.display !== 'none') tr.querySelector('.att-cb').checked = val;
+  });
+  updateAttCount();
+}
+updateAttCount();
+document.getElementById('dailyItem').addEventListener('change', function(){
+  const opt = Array.from(document.querySelectorAll('#il option')).find(o => o.value === this.value);
+  if (opt){
+    if (opt.dataset.unit) document.getElementById('dailyUnit').value = opt.dataset.unit;
+    if (opt.dataset.cat) document.getElementById('dailyCat').value = opt.dataset.cat;
+  }
+});
+</script>
+{% endblock %}

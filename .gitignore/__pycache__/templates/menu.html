@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% block body %}
+<h2>Weekly mess menu</h2>
+<p class="sub">Boys' Hostel | University of Kashmir, North Campus &bull; Issued under the supervision of the Warden, Boys' Hostel Mess Committee.</p>
+<div class="wrap"><table><tr><th>Day</th>{% for m in meals %}<th>{{ m|capitalize }}</th>{% endfor %}</tr>
+{% for d in days %}<tr><td><b>{{ d }}</b></td>{% for m in meals %}<td>{{ grid.get((d,m), '-') }}</td>{% endfor %}</tr>{% endfor %}</table></div>
+<p class="sub" style="margin-top:10px">*Tomato dishes are subject to market availability and price. If tomatoes are unavailable or uneconomical, Thursday lunch will be Rajma and Sunday lunch will be Chhola + Nutri.</p>
+<h3>Change a meal</h3>
+<form class="inline" method="post">
+  <label>Day<select name="day">{% for d in days %}<option>{{ d }}</option>{% endfor %}</select></label>
+  <label>Meal<select name="meal">{% for m in meals %}<option>{{ m }}</option>{% endfor %}</select></label>
+  <label>Items<input name="items" size="36" required></label>
+  <button>Save menu</button>
+</form>
+{% endblock %}

@@ -1,0 +1,49 @@
+{% extends "base.html" %}{% block body %}
+<div class="toolbar">
+  <div style="flex:1">
+    <h2>Vendor purchases &amp; daily summary</h2>
+    <p class="sub" style="margin:0">Vendor unpaid = total vendor bill &minus; payments made.</p>
+  </div>
+  <a class="btn sec" href="{{ url_for('export_purchases_csv', month=month) }}">Download CSV</a>
+</div>
+
+{% if vendors %}<div class="wrap" style="margin-top:12px"><table><tr><th>Vendor</th><th class="n">Billed</th><th class="n">Paid</th><th class="n">Unpaid</th></tr>
+{% for v in vendors %}<tr><td>{{ v.name }}</td><td class="n">{{ v.billed|inr2 }}</td><td class="n">{{ v.paid|inr }}</td>
+<td class="n">{% if v.unpaid>0.5 %}<span class="tag t-bad">{{ v.unpaid|inr2 }}</span>{% else %}<span class="tag t-ok">{{ v.unpaid|inr2 }}</span>{% endif %}</td></tr>{% endfor %}</table></div>{% endif %}
+
+<h3>Pay a vendor</h3>
+<form class="inline" method="post" action="{{ url_for('vendor_payment') }}">
+  <label>Vendor<select name="vendor_id">{% for v in vendors %}<option value="{{ v.id }}">{{ v.name }}</option>{% endfor %}</select></label>
+  <label>Date<input type="date" name="date" value="{{ today }}" required></label>
+  <label>Amount (&#8377;)<input type="number" step="0.01" min="0" name="amount" required></label>
+  <label>Mode<select name="mode"><option>UPI</option><option>Cash</option><option>Bank</option></select></label>
+  <label>UTR / Ref<input name="reference" size="12"></label>
+  <button>Save payment</button>
+</form>
+
+<h3>Add a purchase</h3>
+<form class="inline" method="post">
+  <label>Date<input type="date" name="date" value="{{ today }}" required></label>
+  <label>Vendor<input name="vendor" list="vl" required></label><datalist id="vl">{% for v in vendors %}<option value="{{ v.name }}">{% endfor %}</datalist>
+  <label>Item<input name="item" list="il" required></label><datalist id="il">{% for it in items %}<option value="{{ it.name }}">{% endfor %}</datalist>
+  <label>Category<input name="category" list="cl" placeholder="Groceries" size="12"></label><datalist id="cl"><option value="Groceries"><option value="Vegetables"><option value="Milk"><option value="Roti"><option value="Chicken"><option value="Gas"></datalist>
+  <label>Unit<input name="unit" value="kg" size="4"></label>
+  <label>Quantity<input type="number" step="0.01" min="0" name="qty" required></label>
+  <label>Rate (&#8377;)<input type="number" step="0.01" min="0" name="rate" required></label>
+  <label>Invoice #<input name="invoice_no" size="10"></label>
+  <button>Save purchase</button>
+</form>
+
+{% if daily_rows %}
+<h3>Daily purchase vs payment summary ({{ month }})</h3>
+<div class="wrap"><table>
+  <tr><th>Date</th><th class="n">Total Purchases</th><th class="n">Vendor Payments</th><th class="n">Net Change</th></tr>
+  {% for dr in daily_rows %}<tr><td>{{ dr.date }}</td><td class="n">{{ dr.purchases|inr2 }}</td><td class="n">{{ dr.paid|inr }}</td><td class="n">{{ dr.net|inr2 }}</td></tr>{% endfor %}
+</table></div>
+{% endif %}
+
+<h3>Purchases in {{ month }}</h3>
+{% if rows %}<div class="wrap"><table><tr><th>Date</th><th>Vendor</th><th>Item</th><th>Category</th><th class="n">Qty</th><th class="n">Rate</th><th class="n">Amount</th></tr>
+{% for r in rows %}<tr><td>{{ r.date }}</td><td>{{ r.vendor }}</td><td>{{ r.item }}</td><td>{{ r.category or '' }}</td><td class="n">{{ r.qty }} {{ r.unit }}</td><td class="n">{{ r.rate|inr2 }}</td><td class="n">{{ r.amount|inr2 }}</td></tr>{% endfor %}</table></div>
+{% else %}<p class="empty">No purchases recorded for {{ month }}.</p>{% endif %}
+{% endblock %}
