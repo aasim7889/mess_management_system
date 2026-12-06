@@ -9,8 +9,8 @@
 <div class="card" style="margin-top:16px;max-width:420px">
   <form method="post" action="{{ url_for('manager_login') }}" style="display:grid;gap:12px">
     {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
-    <label>Username
-      <input name="username" autocomplete="username" required>
+    <label>Manager Name
+      <input name="username" placeholder="e.g. Sheikh Aasim" autocomplete="username" required>
     </label>
     <label>Password
       <input type="password" name="password" autocomplete="current-password" required>

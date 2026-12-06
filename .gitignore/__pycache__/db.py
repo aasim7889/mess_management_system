@@ -5,8 +5,14 @@ import sqlite3
 from werkzeug.security import generate_password_hash
 
 DB_PATH = os.environ.get("MESS_DB", os.path.join(os.path.dirname(__file__), "mess.db"))
-DEFAULT_MANAGER_USER = os.environ.get("MESS_MANAGER_USER", "manager")
 DEFAULT_MANAGER_PASS = os.environ.get("MESS_MANAGER_PASS", "mess@2026")
+DEFAULT_MANAGERS = [
+    ("sheikh aasim", "Sheikh Aasim"),
+    ("subit afdal", "Subit Afdal"),
+    ("sheikh musaib", "Sheikh Musaib"),
+    ("adress choudry", "Adress Choudry"),
+    ("zahid mukhtar", "Zahid Mukhtar"),
+]
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS students (
@@ -23,6 +29,7 @@ CREATE TABLE IF NOT EXISTS students (
 CREATE TABLE IF NOT EXISTS managers (
     id INTEGER PRIMARY KEY,
     username TEXT UNIQUE NOT NULL,
+    display_name TEXT,
     password_hash TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS settings (
@@ -121,9 +128,13 @@ def ensure_auth_schema(conn):
         CREATE TABLE IF NOT EXISTS managers (
             id INTEGER PRIMARY KEY,
             username TEXT UNIQUE NOT NULL,
+            display_name TEXT,
             password_hash TEXT NOT NULL
         )
     """)
+    mgr_cols = {r["name"] for r in conn.execute("PRAGMA table_info(managers)").fetchall()}
+    if "display_name" not in mgr_cols:
+        conn.execute("ALTER TABLE managers ADD COLUMN display_name TEXT")
     conn.execute("""
         CREATE TABLE IF NOT EXISTS settings (
             key TEXT PRIMARY KEY,
@@ -132,9 +143,10 @@ def ensure_auth_schema(conn):
     """)
     has_mgr = conn.execute("SELECT 1 FROM managers LIMIT 1").fetchone()
     if not has_mgr:
-        conn.execute(
-            "INSERT INTO managers(username, password_hash) VALUES(?, ?)",
-            (DEFAULT_MANAGER_USER, generate_password_hash(DEFAULT_MANAGER_PASS)),
+        pw_hash = generate_password_hash(DEFAULT_MANAGER_PASS)
+        conn.executemany(
+            "INSERT INTO managers(username, display_name, password_hash) VALUES(?, ?, ?)",
+            [(u, d, pw_hash) for u, d in DEFAULT_MANAGERS],
         )
     has_secret = conn.execute("SELECT value FROM settings WHERE key='secret_key'").fetchone()
     if not has_secret:

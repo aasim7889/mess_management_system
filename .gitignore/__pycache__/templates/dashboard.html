@@ -2,7 +2,7 @@
 <div class="toolbar">
   <div style="flex:1">
     <h2>Manager audit dashboard</h2>
-    <p class="sub" style="margin:0">{{ month }}: {{ d.days }} student-days of meals, {{ d.spend|inr2 }} spent on purchases, {{ d.total_billed|inr }} billed.</p>
+    <p class="sub" style="margin:0">Signed in as <b>{{ session_user }}</b> &bull; {{ month }}: {{ d.days }} student-days of meals, {{ d.spend|inr2 }} spent on purchases, {{ d.total_billed|inr }} billed.</p>
   </div>
   <a class="btn" href="{{ url_for('daily') }}">+ Daily entry</a>
   <a class="btn sec" href="{{ url_for('month_end_report', month=month) }}">Month-end report</a>

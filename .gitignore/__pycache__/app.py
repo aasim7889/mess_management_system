@@ -140,19 +140,24 @@ def manager_login():
     if session.get("role") == "manager":
         return redirect(url_for("dashboard", month=current_month()))
     if request.method == "POST":
-        username = request.form.get("username", "").strip()
+        ident = " ".join(request.form.get("username", "").split()).lower()
         password = request.form.get("password", "")
         db = get_db()
-        mgr = db.execute("SELECT id, username, password_hash FROM managers WHERE username=?", (username,)).fetchone()
+        mgr = db.execute(
+            "SELECT id, username, display_name, password_hash FROM managers "
+            "WHERE LOWER(username)=? OR LOWER(COALESCE(display_name, ''))=?",
+            (ident, ident),
+        ).fetchone()
         if mgr and check_password_hash(mgr["password_hash"], password):
             session.clear()
             session["role"] = "manager"
-            session["manager_user"] = mgr["username"]
+            session["manager_id"] = mgr["id"]
+            session["manager_user"] = mgr["display_name"] or mgr["username"]
             next_url = request.form.get("next") or request.args.get("next") or ""
             if next_url.startswith("/") and not next_url.startswith("//"):
                 return redirect(next_url)
             return redirect(url_for("dashboard"))
-        flash("Invalid manager username or password.")
+        flash("Invalid manager name or password.")
     return render_template("manager_login.html", next_url=request.args.get("next", ""))
 
 
@@ -163,7 +168,10 @@ def manager_change_password():
     current_pw = request.form.get("current_password", "")
     new_pw = request.form.get("new_password", "")
     confirm_pw = request.form.get("confirm_password", "")
-    mgr = db.execute("SELECT id, password_hash FROM managers WHERE username=?", (session["manager_user"],)).fetchone()
+    mgr = db.execute(
+        "SELECT id, password_hash FROM managers WHERE id=? OR LOWER(username)=LOWER(?) LIMIT 1",
+        (session.get("manager_id"), session.get("manager_user", "")),
+    ).fetchone()
     if not mgr or not check_password_hash(mgr["password_hash"], current_pw):
         flash("Current manager password is incorrect.")
     elif len(new_pw) < 6:
