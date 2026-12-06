@@ -7,13 +7,13 @@
 </div>
 
 <div class="card" style="margin-top:16px;max-width:420px">
-  <form method="post" action="{{ url_for('manager_login') }}" style="display:grid;gap:12px">
+  <form method="post" action="{{ url_for('manager_login') }}" autocomplete="off" style="display:grid;gap:12px">
     {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
     <label>Manager Name
-      <input name="username" placeholder="e.g. Sheikh Aasim" autocomplete="username" required>
+      <input name="manager_name" placeholder="e.g. Sheikh Aasim" autocomplete="off" required>
     </label>
     <label>Password
-      <input type="password" name="password" autocomplete="current-password" required>
+      <input type="password" name="password" placeholder="Enter manager password" autocomplete="new-password" required>
     </label>
     <div><button type="submit">Sign In to Manager Portal</button></div>
   </form>

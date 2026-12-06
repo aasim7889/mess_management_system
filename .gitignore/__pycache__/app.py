@@ -140,7 +140,8 @@ def manager_login():
     if session.get("role") == "manager":
         return redirect(url_for("dashboard", month=current_month()))
     if request.method == "POST":
-        ident = " ".join(request.form.get("username", "").split()).lower()
+        raw_name = request.form.get("manager_name") or request.form.get("username", "")
+        ident = " ".join(raw_name.split()).lower()
         password = request.form.get("password", "")
         db = get_db()
         mgr = db.execute(
