@@ -47,4 +47,13 @@
   <label>Department<input name="dept"></label>
   <button>Add student</button>
 </form>
+
+<h3>Reset a student's password</h3>
+<form class="inline" method="post" action="{{ url_for('reset_student_password') }}">
+  <input type="hidden" name="month" value="{{ month }}">
+  <label>Student<select name="roll_no" required>
+    {% for s in all_students %}<option value="{{ s.roll_no }}">{{ s.roll_no }} - {{ s.name }}</option>{% endfor %}
+  </select></label>
+  <button class="sec" type="submit">Clear Password</button>
+</form>
 {% endblock %}

@@ -4,8 +4,11 @@
     <h2>{{ s.name }} ({{ s.roll_no }})</h2>
     <p class="sub" style="margin:0">Student Portal &bull; {{ s.batch or '' }} {{ s.dept or '' }} &bull; Statement for {{ month }}.</p>
   </div>
-  <a class="btn sec" href="{{ url_for('student_portal', month=month) }}">Switch Student</a>
-  <a class="btn sec" href="{{ url_for('ledger', month=month) }}">Dues Ledger</a>
+  {% if role == 'manager' %}
+    <a class="btn sec" href="{{ url_for('ledger', month=month) }}">&larr; Dues Ledger</a>
+  {% else %}
+    <a class="btn sec" href="{{ url_for('logout') }}">Sign Out</a>
+  {% endif %}
 </div>
 
 <div class="stats" style="margin-top:16px">
@@ -40,5 +43,18 @@ if (bar) bar.style.width = bar.dataset.width + "%";
   {% for d in days %}<tr><td><b>{{ d }}</b></td>{% for m in meals %}<td>{{ grid.get((d,m), '-') }}</td>{% endfor %}</tr>{% endfor %}
 </table></div>
 <p class="sub" style="margin-top:8px">*Tomato dishes are subject to market availability and price. If tomatoes are unavailable or uneconomical, Thursday lunch will be Rajma and Sunday lunch will be Chhola + Nutri.</p>
+{% endif %}
+
+{% if role == 'student' %}
+<details class="card no-print" style="margin-top:24px;max-width:520px">
+  <summary style="cursor:pointer;font-weight:600">Change my password</summary>
+  <form class="inline" method="post" action="{{ url_for('student_change_password') }}" style="margin:12px 0 0;border:0;padding:0">
+    <input type="hidden" name="month" value="{{ month }}">
+    <label>Current Password<input type="password" name="current_password" autocomplete="current-password" required></label>
+    <label>New Password<input type="password" name="new_password" minlength="4" autocomplete="new-password" required></label>
+    <label>Confirm<input type="password" name="confirm_password" minlength="4" autocomplete="new-password" required></label>
+    <button type="submit">Update Password</button>
+  </form>
+</details>
 {% endif %}
 {% endblock %}

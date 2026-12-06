@@ -1,31 +1,25 @@
 {% extends "base.html" %}{% block body %}
 <div class="toolbar">
   <div style="flex:1">
-    <h2>Student Portal &mdash; Transparent Mess Account</h2>
-    <p class="sub" style="margin:0">View your advance deposit tracker, monthly meal bill, daily attendance, and payment receipts for {{ month }}.</p>
+    <h2>Student Portal &mdash; Private Mess Account</h2>
+    <p class="sub" style="margin:0">Sign in with your Roll No and password to view your deposit tracker, monthly bill, attendance, and payments for {{ month }}.</p>
   </div>
-  <a class="btn sec" href="{{ url_for('dashboard', month=month) }}">Manager Portal</a>
 </div>
 
-<div class="card" style="margin-top:16px">
-  <h3 style="margin-top:0">Find your student statement</h3>
-  <form class="inline" method="post" style="margin:8px 0 0;border:0;padding:0">
-    <label>Select your name / Roll No.
-      <select name="roll_no" required>
-        <option value="">-- Choose Student --</option>
-        {% for s in students %}
-        <option value="{{ s.roll_no }}">{{ s.roll_no }} &mdash; {{ s.name }} ({{ s.batch or '' }} {{ s.dept or '' }})</option>
-        {% endfor %}
-      </select>
+<div class="card" style="margin-top:16px;max-width:520px">
+  <h3 style="margin-top:0">Student Sign In</h3>
+  <form class="inline" method="post" action="{{ url_for('student_portal', month=month) }}" style="margin:8px 0 0;border:0;padding:0">
+    <label>Roll No
+      <input name="roll_no" placeholder="e.g. STU-018" autocomplete="username" required>
     </label>
-    <button type="submit">Open My Portal</button>
-  </form>
-  <form class="inline" method="post" style="margin:12px 0 0;border:0;padding:0">
-    <label>Or enter Student ID / exact name
-      <input name="roll_no" placeholder="e.g. STU-018" required>
+    <label>Password
+      <input type="password" name="password" placeholder="Enter your password" autocomplete="current-password">
     </label>
-    <button type="submit" class="sec">Search</button>
+    <button type="submit">Sign In</button>
   </form>
+  <p class="sub" style="margin:12px 0 0">
+    First time signing in? <a href="{{ url_for('student_setup', month=month) }}">Set your password using your Roll No &rarr;</a>
+  </p>
 </div>
 
 <h3>Weekly Mess Menu</h3>
@@ -38,4 +32,8 @@
 {% else %}
 <p class="empty">Weekly menu has not been added by the mess manager yet.</p>
 {% endif %}
+
+<p class="sub no-print" style="margin-top:32px;font-size:12.5px">
+  Mess staff? <a href="{{ url_for('manager_login') }}">Manager sign in</a>
+</p>
 {% endblock %}

@@ -1,8 +1,12 @@
 """SQLite schema and connection helpers."""
 import os
+import secrets
 import sqlite3
+from werkzeug.security import generate_password_hash
 
 DB_PATH = os.environ.get("MESS_DB", os.path.join(os.path.dirname(__file__), "mess.db"))
+DEFAULT_MANAGER_USER = os.environ.get("MESS_MANAGER_USER", "manager")
+DEFAULT_MANAGER_PASS = os.environ.get("MESS_MANAGER_PASS", "mess@2026")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS students (
@@ -13,7 +17,17 @@ CREATE TABLE IF NOT EXISTS students (
     phone TEXT,
     batch TEXT,
     dept TEXT,
+    password_hash TEXT,
     active INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS managers (
+    id INTEGER PRIMARY KEY,
+    username TEXT UNIQUE NOT NULL,
+    password_hash TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS payments (          -- advances and later payments
     id INTEGER PRIMARY KEY,
@@ -98,6 +112,49 @@ def connect(path=None):
     return conn
 
 
+def ensure_auth_schema(conn):
+    """Idempotently migrate existing databases to support student/manager auth."""
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(students)").fetchall()}
+    if "password_hash" not in cols:
+        conn.execute("ALTER TABLE students ADD COLUMN password_hash TEXT")
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS managers (
+            id INTEGER PRIMARY KEY,
+            username TEXT UNIQUE NOT NULL,
+            password_hash TEXT NOT NULL
+        )
+    """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        )
+    """)
+    has_mgr = conn.execute("SELECT 1 FROM managers LIMIT 1").fetchone()
+    if not has_mgr:
+        conn.execute(
+            "INSERT INTO managers(username, password_hash) VALUES(?, ?)",
+            (DEFAULT_MANAGER_USER, generate_password_hash(DEFAULT_MANAGER_PASS)),
+        )
+    has_secret = conn.execute("SELECT value FROM settings WHERE key='secret_key'").fetchone()
+    if not has_secret:
+        conn.execute(
+            "INSERT INTO settings(key, value) VALUES('secret_key', ?)",
+            (secrets.token_hex(32),),
+        )
+    conn.commit()
+
+
+def get_secret_key(conn):
+    """Return a persistent secret key from env or the settings table."""
+    env_key = os.environ.get("MESS_SECRET_KEY")
+    if env_key:
+        return env_key
+    ensure_auth_schema(conn)
+    row = conn.execute("SELECT value FROM settings WHERE key='secret_key'").fetchone()
+    return row["value"]
+
+
 def init_db(path=None, reset=False):
     """Initialize (or reset) the SQLite database schema."""
     p = path or DB_PATH
@@ -105,5 +162,5 @@ def init_db(path=None, reset=False):
         os.remove(p)
     conn = connect(p)
     conn.executescript(SCHEMA)
-    conn.commit()
+    ensure_auth_schema(conn)
     return conn

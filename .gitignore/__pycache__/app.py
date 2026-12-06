@@ -1,14 +1,24 @@
 """Mess Management System - Boys Hostel, North Campus."""
 import csv
 import io
+from contextlib import closing
 from datetime import date, timedelta
-from flask import Flask, render_template, request, redirect, url_for, flash, Response, abort, g
+from functools import wraps
+from flask import Flask, render_template, request, redirect, url_for, flash, Response, abort, g, session
+from werkzeug.security import check_password_hash, generate_password_hash
 
 import calc, charts
-from db import connect, init_db
+from db import connect, ensure_auth_schema, get_secret_key, init_db
 
 app = Flask(__name__)
-app.secret_key = "change-me-before-deploying"
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+)
+with closing(connect()) as _boot_conn:
+    ensure_auth_schema(_boot_conn)
+    app.secret_key = get_secret_key(_boot_conn)
+
 DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 MEALS = ["breakfast", "lunch", "dinner"]
 
@@ -24,6 +34,37 @@ def close_db(_):
     db = g.pop("db", None)
     if db:
         db.close()
+
+
+def manager_required(fn):
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        role = session.get("role")
+        if role == "manager":
+            return fn(*args, **kwargs)
+        if role == "student":
+            abort(403)
+        if request.method != "GET" or request.path.startswith(("/export/", "/chart/")):
+            abort(403)
+        flash("Please sign in as the mess manager to access this page.")
+        return redirect(url_for("manager_login", next=request.full_path.rstrip("?")))
+    return wrapper
+
+
+def student_required(fn):
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        if session.get("role") == "student" and session.get("student_id"):
+            return fn(*args, **kwargs)
+        flash("Please sign in with your Roll No and password.")
+        return redirect(url_for("student_portal"))
+    return wrapper
+
+
+@app.errorhandler(403)
+def forbidden(_err):
+    return render_template("error.html", code=403, title="Access Denied",
+                           message="You do not have permission to view this page."), 403
 
 
 @app.template_filter("inr")
@@ -64,7 +105,13 @@ def default_day(db):
 
 @app.context_processor
 def inject():
-    return dict(month=current_month(), months=calc.months_available(get_db()))
+    return dict(
+        month=current_month(),
+        months=calc.months_available(get_db()),
+        role=session.get("role"),
+        session_roll=session.get("roll_no"),
+        session_user=session.get("student_name") or session.get("manager_user"),
+    )
 
 
 def num(name):
@@ -75,12 +122,86 @@ def num(name):
 
 
 @app.route("/")
+def home():
+    if session.get("role") == "student" and session.get("roll_no"):
+        return redirect(url_for("student", roll_no=session["roll_no"], month=current_month()))
+    return redirect(url_for("student_portal", month=current_month()))
+
+
+@app.route("/manager")
+@manager_required
 def dashboard():
     m = current_month()
     return render_template("dashboard.html", d=calc.dashboard(get_db(), m))
 
 
+@app.route("/manager/login", methods=["GET", "POST"])
+def manager_login():
+    if session.get("role") == "manager":
+        return redirect(url_for("dashboard", month=current_month()))
+    if request.method == "POST":
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
+        db = get_db()
+        mgr = db.execute("SELECT id, username, password_hash FROM managers WHERE username=?", (username,)).fetchone()
+        if mgr and check_password_hash(mgr["password_hash"], password):
+            session.clear()
+            session["role"] = "manager"
+            session["manager_user"] = mgr["username"]
+            next_url = request.form.get("next") or request.args.get("next") or ""
+            if next_url.startswith("/") and not next_url.startswith("//"):
+                return redirect(next_url)
+            return redirect(url_for("dashboard"))
+        flash("Invalid manager username or password.")
+    return render_template("manager_login.html", next_url=request.args.get("next", ""))
+
+
+@app.route("/manager/change-password", methods=["POST"])
+@manager_required
+def manager_change_password():
+    db = get_db()
+    current_pw = request.form.get("current_password", "")
+    new_pw = request.form.get("new_password", "")
+    confirm_pw = request.form.get("confirm_password", "")
+    mgr = db.execute("SELECT id, password_hash FROM managers WHERE username=?", (session["manager_user"],)).fetchone()
+    if not mgr or not check_password_hash(mgr["password_hash"], current_pw):
+        flash("Current manager password is incorrect.")
+    elif len(new_pw) < 6:
+        flash("New manager password must be at least 6 characters.")
+    elif new_pw != confirm_pw:
+        flash("New passwords do not match.")
+    else:
+        db.execute("UPDATE managers SET password_hash=? WHERE id=?", (generate_password_hash(new_pw), mgr["id"]))
+        db.commit()
+        flash("Manager password updated.")
+    return redirect(url_for("dashboard", month=current_month()))
+
+
+@app.route("/manager/reset-student-password", methods=["POST"])
+@manager_required
+def reset_student_password():
+    db = get_db()
+    roll = request.form.get("roll_no", "").strip().upper()
+    st = db.execute("SELECT id, roll_no FROM students WHERE UPPER(roll_no)=?", (roll,)).fetchone()
+    if not st:
+        flash("Student roll number not found.")
+    else:
+        db.execute("UPDATE students SET password_hash=NULL WHERE id=?", (st["id"],))
+        db.commit()
+        flash(f"Password cleared for {st['roll_no']}. The student can set a new password on next login.")
+    return redirect(url_for("ledger", month=request.form.get("month") or current_month()))
+
+
+@app.route("/logout", methods=["GET", "POST"])
+def logout():
+    was_manager = session.get("role") == "manager"
+    session.clear()
+    flash("You have been signed out.")
+    return redirect(url_for("manager_login") if was_manager else url_for("student_portal"))
+
+
 @app.route("/daily")
+@manager_required
 def daily():
     db = get_db()
     day = default_day(db)
@@ -110,6 +231,7 @@ def daily():
 
 
 @app.route("/month-end")
+@manager_required
 def month_end_report():
     db = get_db()
     m = current_month()
@@ -121,6 +243,7 @@ def month_end_report():
 
 
 @app.route("/month-end/rate", methods=["POST"])
+@manager_required
 def set_month_rate():
     db = get_db()
     m = request.form.get("month") or current_month()
@@ -132,6 +255,7 @@ def set_month_rate():
 
 
 @app.route("/month-end/recalc", methods=["POST"])
+@manager_required
 def recalc_month_billing():
     db = get_db()
     m = request.form.get("month") or current_month()
@@ -143,6 +267,7 @@ def recalc_month_billing():
 
 
 @app.route("/export/bills.csv")
+@manager_required
 def export_bills_csv():
     db = get_db()
     m = current_month()
@@ -161,6 +286,7 @@ def export_bills_csv():
 
 
 @app.route("/export/purchases.csv")
+@manager_required
 def export_purchases_csv():
     db = get_db()
     m = current_month()
@@ -180,6 +306,7 @@ def export_purchases_csv():
 
 
 @app.route("/ledger")
+@manager_required
 def ledger():
     db = get_db()
     m = current_month()
@@ -198,6 +325,7 @@ def ledger():
 
 
 @app.route("/students", methods=["POST"])
+@manager_required
 def add_student():
     db = get_db()
     try:
@@ -212,6 +340,7 @@ def add_student():
 
 
 @app.route("/payments", methods=["POST"])
+@manager_required
 def add_payment():
     db = get_db()
     roll = request.form["roll_no"].strip().upper()
@@ -234,28 +363,107 @@ def add_payment():
 def student_portal():
     db = get_db()
     m = current_month()
+    if session.get("role") == "student" and session.get("roll_no"):
+        return redirect(url_for("student", roll_no=session["roll_no"], month=m))
     if request.method == "POST":
-        q = request.form.get("roll_no", "").strip().upper()
-        s = db.execute(
-            "SELECT roll_no FROM students WHERE UPPER(roll_no)=? OR LOWER(name)=LOWER(?) LIMIT 1",
-            (q, q),
+        roll_u = request.form.get("roll_no", "").strip().upper()
+        password = request.form.get("password", "")
+        st = db.execute(
+            "SELECT id, roll_no, name, password_hash FROM students WHERE UPPER(roll_no)=? AND active=1",
+            (roll_u,),
         ).fetchone()
-        if s:
-            return redirect(url_for("student", roll_no=s["roll_no"], month=m))
-        flash(f"Student '{q}' not found. Pick your name from the list or enter a valid ID (e.g. STU-001).")
-        return redirect(url_for("student_portal", month=m))
-    students = db.execute(
-        "SELECT roll_no, name, batch, dept FROM students WHERE active=1 ORDER BY roll_no"
-    ).fetchall()
+        if not st:
+            flash("Invalid Roll No or password.")
+            return redirect(url_for("student_portal", month=m))
+        if st["password_hash"] is None:
+            flash("First-time login: please set a password for your account.")
+            return redirect(url_for("student_setup", roll_no=st["roll_no"], month=m))
+        if not check_password_hash(st["password_hash"], password):
+            flash("Invalid Roll No or password.")
+            return redirect(url_for("student_portal", month=m))
+        session.clear()
+        session["role"] = "student"
+        session["student_id"] = st["id"]
+        session["roll_no"] = st["roll_no"]
+        session["student_name"] = st["name"]
+        return redirect(url_for("student", roll_no=st["roll_no"], month=m))
     menu_grid = {(r["day"], r["meal"]): r["items"] for r in db.execute("SELECT * FROM menu")}
-    return render_template("student_portal.html", students=students, grid=menu_grid, days=DAYS, meals=MEALS)
+    return render_template("student_portal.html", grid=menu_grid, days=DAYS, meals=MEALS)
+
+
+@app.route("/student/setup", methods=["GET", "POST"])
+def student_setup():
+    db = get_db()
+    m = current_month()
+    if session.get("role") == "student" and session.get("roll_no"):
+        return redirect(url_for("student", roll_no=session["roll_no"], month=m))
+    prefill = request.values.get("roll_no", "").strip().upper()
+    if request.method == "POST":
+        roll_u = request.form.get("roll_no", "").strip().upper()
+        password = request.form.get("password", "")
+        confirm = request.form.get("confirm_password", "")
+        st = db.execute(
+            "SELECT id, roll_no, name, password_hash FROM students WHERE UPPER(roll_no)=? AND active=1",
+            (roll_u,),
+        ).fetchone()
+        if not st:
+            flash("Roll No not found. Please check your Roll No or contact the mess manager.")
+            return render_template("student_setup.html", roll_no=roll_u)
+        if st["password_hash"] is not None:
+            flash("A password is already set for this Roll No. Please sign in or ask the mess manager to reset it.")
+            return redirect(url_for("student_portal", month=m))
+        if len(password) < 4:
+            flash("Password must be at least 4 characters.")
+            return render_template("student_setup.html", roll_no=roll_u)
+        if password != confirm:
+            flash("Passwords do not match.")
+            return render_template("student_setup.html", roll_no=roll_u)
+        db.execute("UPDATE students SET password_hash=? WHERE id=?", (generate_password_hash(password), st["id"]))
+        db.commit()
+        session.clear()
+        session["role"] = "student"
+        session["student_id"] = st["id"]
+        session["roll_no"] = st["roll_no"]
+        session["student_name"] = st["name"]
+        flash("Password set! Welcome to your student portal.")
+        return redirect(url_for("student", roll_no=st["roll_no"], month=m))
+    return render_template("student_setup.html", roll_no=prefill)
+
+
+@app.route("/student/change-password", methods=["POST"])
+@student_required
+def student_change_password():
+    db = get_db()
+    m = request.form.get("month") or current_month()
+    current_pw = request.form.get("current_password", "")
+    new_pw = request.form.get("new_password", "")
+    confirm_pw = request.form.get("confirm_password", "")
+    st = db.execute("SELECT id, roll_no, password_hash FROM students WHERE id=?", (session["student_id"],)).fetchone()
+    if not st or not st["password_hash"] or not check_password_hash(st["password_hash"], current_pw):
+        flash("Current password is incorrect.")
+    elif len(new_pw) < 4:
+        flash("New password must be at least 4 characters.")
+    elif new_pw != confirm_pw:
+        flash("New passwords do not match.")
+    else:
+        db.execute("UPDATE students SET password_hash=? WHERE id=?", (generate_password_hash(new_pw), st["id"]))
+        db.commit()
+        flash("Your password has been updated.")
+    return redirect(url_for("student", roll_no=session["roll_no"], month=m))
 
 
 @app.route("/student/<roll_no>")
 def student(roll_no):
+    role = session.get("role")
+    roll_u = roll_no.strip().upper()
+    if role == "student":
+        if session.get("roll_no", "").upper() != roll_u:
+            abort(403)
+    elif role != "manager":
+        flash("Please sign in to view your student account.")
+        return redirect(url_for("student_portal", month=current_month()))
     db = get_db()
     m = current_month()
-    roll_u = roll_no.strip().upper()
     row = next((r for r in calc.student_rows(db, m) if r["roll_no"].upper() == roll_u), None)
     if not row:
         st = db.execute("SELECT id, roll_no, name, batch, dept FROM students WHERE UPPER(roll_no)=?", (roll_u,)).fetchone()
@@ -281,6 +489,7 @@ def student(roll_no):
 
 
 @app.route("/attendance", methods=["GET", "POST"])
+@manager_required
 def attendance():
     db = get_db()
     day = default_day(db)
@@ -303,6 +512,7 @@ def attendance():
 
 
 @app.route("/menu", methods=["GET", "POST"])
+@manager_required
 def menu():
     db = get_db()
     if request.method == "POST":
@@ -317,6 +527,7 @@ def menu():
 
 
 @app.route("/purchases", methods=["GET", "POST"])
+@manager_required
 def purchases():
     db = get_db()
     if request.method == "POST":
@@ -353,6 +564,7 @@ def purchases():
 
 
 @app.route("/vendor-payments", methods=["POST"])
+@manager_required
 def vendor_payment():
     db = get_db()
     d = request.form["date"]
@@ -367,6 +579,7 @@ def vendor_payment():
 
 
 @app.route("/stock", methods=["GET", "POST"])
+@manager_required
 def stock():
     db = get_db()
     if request.method == "POST":
@@ -385,6 +598,7 @@ def stock():
 
 
 @app.route("/stock/config", methods=["POST"])
+@manager_required
 def stock_config():
     db = get_db()
     item_id = int(request.form["item_id"])
@@ -399,6 +613,7 @@ def stock_config():
 
 
 @app.route("/chart/<name>.png")
+@manager_required
 def chart(name):
     fn = {
         "monthly": charts.monthly_expenses,

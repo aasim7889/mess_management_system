@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% block body %}
+<div class="toolbar">
+  <div style="flex:1">
+    <h2>Manager Sign In</h2>
+    <p class="sub" style="margin:0">Restricted to mess management staff. Students should use the <a href="{{ url_for('student_portal') }}">Student Portal</a>.</p>
+  </div>
+</div>
+
+<div class="card" style="margin-top:16px;max-width:420px">
+  <form method="post" action="{{ url_for('manager_login') }}" style="display:grid;gap:12px">
+    {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+    <label>Username
+      <input name="username" autocomplete="username" required>
+    </label>
+    <label>Password
+      <input type="password" name="password" autocomplete="current-password" required>
+    </label>
+    <div><button type="submit">Sign In to Manager Portal</button></div>
+  </form>
+</div>
+{% endblock %}

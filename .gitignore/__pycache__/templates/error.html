@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% block body %}
+<div class="card" style="max-width:520px;margin-top:24px">
+  <h2 style="margin-top:0">{{ code }} &mdash; {{ title }}</h2>
+  <p class="sub">{{ message }}</p>
+  {% if role == 'student' and session_roll %}
+    <a class="btn" href="{{ url_for('student', roll_no=session_roll, month=month) }}">Go to My Account</a>
+  {% elif role == 'manager' %}
+    <a class="btn" href="{{ url_for('dashboard', month=month) }}">Go to Manager Dashboard</a>
+  {% else %}
+    <a class="btn" href="{{ url_for('student_portal', month=month) }}">Go to Student Portal</a>
+  {% endif %}
+</div>
+{% endblock %}

@@ -8,10 +8,7 @@
   <h1>Mess Management, North Campus</h1>
   <nav>
     {% set ep = request.endpoint %}
-    {% if ep in ('student_portal', 'student') %}
-      <a href="{{ url_for('student_portal', month=month) }}" class="on">Student portal</a>
-      <a href="{{ url_for('dashboard', month=month) }}">Manager portal &rarr;</a>
-    {% else %}
+    {% if role == 'manager' %}
       <a href="{{ url_for('dashboard', month=month) }}" class="{{ 'on' if ep=='dashboard' }}">Dashboard</a>
       <a href="{{ url_for('daily') }}" class="{{ 'on' if ep=='daily' }}">Daily entry</a>
       <a href="{{ url_for('attendance') }}" class="{{ 'on' if ep=='attendance' }}">Attendance</a>
@@ -20,15 +17,22 @@
       <a href="{{ url_for('ledger', month=month) }}" class="{{ 'on' if ep=='ledger' }}">Dues ledger</a>
       <a href="{{ url_for('menu') }}" class="{{ 'on' if ep=='menu' }}">Menu</a>
       <a href="{{ url_for('month_end_report', month=month) }}" class="{{ 'on' if ep=='month_end_report' }}">Month-end report</a>
-      <a href="{{ url_for('student_portal', month=month) }}">Student portal</a>
+      <a href="{{ url_for('logout') }}">Sign out ({{ session_user }})</a>
+    {% elif role == 'student' %}
+      <a href="{{ url_for('student', roll_no=session_roll, month=month) }}" class="on">My Mess Account ({{ session_roll }})</a>
+      <a href="{{ url_for('logout') }}">Sign out</a>
+    {% else %}
+      <a href="{{ url_for('student_portal', month=month) }}" class="{{ 'on' if ep in ('student_portal', 'student_setup', 'home') }}">Student portal</a>
     {% endif %}
   </nav>
+  {% if request.endpoint not in ('manager_login', 'student_setup', 'forbidden') %}
   <form class="month" method="get">
     <select name="month" aria-label="Month" onchange="this.form.submit()">
       {% for m in months %}<option {{ 'selected' if m==month }}>{{ m }}</option>{% endfor %}
       {% if month not in months %}<option selected>{{ month }}</option>{% endif %}
     </select>
   </form>
+  {% endif %}
 </header>
 <main>
   {% for m in get_flashed_messages() %}<div class="flash">{{ m }}</div>{% endfor %}
